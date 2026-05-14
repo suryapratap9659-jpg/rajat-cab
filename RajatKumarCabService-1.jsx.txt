@@ -1,0 +1,931 @@
+import { useState, useEffect, useRef } from "react";
+
+// ── Palette & theme ──────────────────────────────────────────────────────────
+const C = {
+  navy: "#0A1628",
+  navyMid: "#0E2040",
+  navyLight: "#1A3260",
+  gold: "#F5C518",
+  goldDark: "#D4A017",
+  white: "#FFFFFF",
+  offWhite: "#F8F9FC",
+  gray: "#6B7A99",
+  grayLight: "#E8ECF4",
+  danger: "#E53E3E",
+  success: "#38A169",
+};
+
+// ── Data ─────────────────────────────────────────────────────────────────────
+const PHONE1 = "+917668099923";
+const PHONE2 = "+916398592509";
+const PHONE1_DISPLAY = "+91 76680 99923";
+const PHONE2_DISPLAY = "+91 63985 92509";
+const WA_MSG = encodeURIComponent("Hi Rajat Kumar Cab Service! I want to book a cab.");
+
+const SERVICES = [
+  { icon: "🗺️", title: "Local & Outstation", desc: "City rides and long-distance outstation trips covered safely." },
+  { icon: "✈️", title: "Airport Pickup & Drop", desc: "Timely airport transfers — never miss a flight again." },
+  { icon: "👨‍👩‍👧‍👦", title: "Family & Group Travel", desc: "Comfortable 7-seater for family outings and group journeys." },
+  { icon: "💍", title: "Wedding & Functions", desc: "Elegant cab arrangements for your special occasion." },
+  { icon: "📅", title: "Monthly Booking", desc: "Fixed monthly packages for daily office commuters." },
+  { icon: "❄️", title: "AC Available", desc: "Fully air-conditioned clean cars for a cool, relaxing ride." },
+  { icon: "🕐", title: "24×7 Service", desc: "Round-the-clock availability — book anytime, day or night." },
+  { icon: "🛡️", title: "Safe & Hygienic", desc: "Experienced drivers, sanitized cars, safe journey guaranteed." },
+];
+
+const TESTIMONIALS = [
+  { name: "Amit Sharma", loc: "Muzaffarnagar", rating: 5, text: "Excellent service! Driver was very polite and punctual. Car was clean and AC was perfect. Highly recommend Rajat Kumar Cab Service." },
+  { name: "Priya Singh", loc: "Delhi", rating: 5, text: "Booked for airport drop at 4 AM. They were right on time! Very safe and comfortable journey. Will book again." },
+  { name: "Rahul Verma", loc: "Meerut", rating: 5, text: "Used monthly booking for office commute. Great value for money and very reliable driver. 5 stars!" },
+  { name: "Sunita Devi", loc: "Budhana", rating: 5, text: "Booked for daughter's wedding. They arranged beautifully and were very professional. Thank you Rajat ji!" },
+];
+
+const GALLERY_IMGS = [
+  { bg: "linear-gradient(135deg,#1a3260 0%,#0a1628 100%)", label: "Swift Dzire — Sedan" },
+  { bg: "linear-gradient(135deg,#2a4a80 0%,#0e2040 100%)", label: "Innova Crysta — 7 Seater" },
+  { bg: "linear-gradient(135deg,#0e2040 0%,#1a3260 100%)", label: "Ertiga — Family MPV" },
+  { bg: "linear-gradient(135deg,#1a3260 0%,#2a4a80 100%)", label: "Airport Transfer" },
+  { bg: "linear-gradient(135deg,#0a1628 0%,#1a3260 100%)", label: "Wedding Booking" },
+  { bg: "linear-gradient(135deg,#2a4a80 0%,#0a1628 100%)", label: "Outstation Trip" },
+];
+
+const NAV_LINKS = ["Home", "About", "Services", "Gallery", "Contact"];
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+const Stars = ({ n }) => "★".repeat(n) + "☆".repeat(5 - n);
+
+function Toast({ msg, type, onClose }) {
+  useEffect(() => { const t = setTimeout(onClose, 3500); return () => clearTimeout(t); }, []);
+  const bg = type === "success" ? C.success : C.danger;
+  return (
+    <div style={{
+      position: "fixed", bottom: 90, right: 20, zIndex: 9999,
+      background: bg, color: "#fff", padding: "14px 22px", borderRadius: 12,
+      fontFamily: "'Sora',sans-serif", fontWeight: 600, fontSize: 15,
+      boxShadow: "0 8px 32px rgba(0,0,0,0.25)", animation: "slideUp .3s ease",
+      maxWidth: 320,
+    }}>
+      {type === "success" ? "✅ " : "❌ "}{msg}
+    </div>
+  );
+}
+
+// ── Main App ──────────────────────────────────────────────────────────────────
+export default function App() {
+  const [page, setPage] = useState("Home");
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [adminMode, setAdminMode] = useState(false);
+  const [bookings, setBookings] = useState([
+    { id: 1, name: "Anjali Gupta", phone: "9876543210", pickup: "Budhana", drop: "Delhi Airport", date: "2025-05-20", time: "06:00", cab: "Sedan", passengers: 2, status: "pending", msg: "" },
+    { id: 2, name: "Mohit Yadav", phone: "9123456789", pickup: "Muzaffarnagar", drop: "Meerut", date: "2025-05-21", time: "09:00", cab: "7 Seater", passengers: 5, status: "confirmed", msg: "AC required" },
+  ]);
+  const [contacts, setContacts] = useState([]);
+  const [adminCreds, setAdminCreds] = useState({ user: "", pass: "" });
+  const [adminLoggedIn, setAdminLoggedIn] = useState(false);
+  const [adminError, setAdminError] = useState("");
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 60);
+    window.addEventListener("scroll", onScroll);
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  const showToast = (msg, type = "success") => setToast({ msg, type });
+
+  const navigate = (p) => { setPage(p); setMobileMenu(false); window.scrollTo({ top: 0, behavior: "smooth" }); };
+
+  const handleBooking = (data) => {
+    setBookings(prev => [...prev, { ...data, id: Date.now(), status: "pending" }]);
+    showToast("Booking submitted! We'll call you shortly.");
+  };
+
+  const handleContact = (data) => {
+    setContacts(prev => [...prev, { ...data, id: Date.now() }]);
+    showToast("Message sent! We'll get back to you soon.");
+  };
+
+  const handleAdminLogin = () => {
+    if (adminCreds.user === "rajat" && adminCreds.pass === "admin123") {
+      setAdminLoggedIn(true); setAdminError("");
+    } else setAdminError("Invalid credentials. Try rajat / admin123");
+  };
+
+  const updateStatus = (id, status) => setBookings(prev => prev.map(b => b.id === id ? { ...b, status } : b));
+  const deleteBooking = (id) => setBookings(prev => prev.filter(b => b.id !== id));
+
+  return (
+    <div style={{ fontFamily: "'Sora',sans-serif", background: C.offWhite, minHeight: "100vh" }}>
+      <style>{globalStyles}</style>
+
+      {/* NAVBAR */}
+      <nav style={{
+        position: "fixed", top: 0, left: 0, right: 0, zIndex: 1000,
+        background: scrolled ? C.navy : "transparent",
+        backdropFilter: scrolled ? "blur(12px)" : "none",
+        transition: "all .3s ease",
+        borderBottom: scrolled ? `1px solid rgba(245,197,24,.15)` : "none",
+        padding: "0 5%",
+      }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", height: 68 }}>
+          {/* Logo */}
+          <div style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }} onClick={() => navigate("Home")}>
+            <div style={{ width: 42, height: 42, background: C.gold, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22 }}>🚕</div>
+            <div>
+              <div style={{ color: C.white, fontWeight: 800, fontSize: 17, lineHeight: 1.1 }}>Rajat Kumar</div>
+              <div style={{ color: C.gold, fontSize: 11, fontWeight: 600, letterSpacing: 1 }}>CAB SERVICE</div>
+            </div>
+          </div>
+
+          {/* Desktop nav */}
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }} className="desktop-nav">
+            {NAV_LINKS.map(l => (
+              <button key={l} onClick={() => navigate(l)} style={{
+                background: page === l ? C.gold : "transparent",
+                color: page === l ? C.navy : C.white,
+                border: "none", padding: "8px 18px", borderRadius: 8,
+                fontWeight: 600, fontSize: 14, cursor: "pointer",
+                fontFamily: "'Sora',sans-serif", transition: "all .2s",
+              }}>{l}</button>
+            ))}
+            <button onClick={() => { setAdminMode(true); navigate("Admin"); }} style={{
+              background: "transparent", color: C.gold, border: `1px solid ${C.gold}`,
+              padding: "7px 16px", borderRadius: 8, fontWeight: 600, fontSize: 13,
+              cursor: "pointer", fontFamily: "'Sora',sans-serif",
+            }}>Admin</button>
+          </div>
+
+          {/* Mobile hamburger */}
+          <button className="hamburger" onClick={() => setMobileMenu(!mobileMenu)} style={{
+            background: "none", border: "none", color: C.white, fontSize: 26, cursor: "pointer",
+          }}>☰</button>
+        </div>
+
+        {/* Mobile menu */}
+        {mobileMenu && (
+          <div style={{ background: C.navy, padding: "16px 5% 20px", borderTop: `1px solid rgba(255,255,255,.1)` }}>
+            {NAV_LINKS.map(l => (
+              <button key={l} onClick={() => navigate(l)} style={{
+                display: "block", width: "100%", background: page === l ? C.gold : "transparent",
+                color: page === l ? C.navy : C.white, border: "none", padding: "12px 16px",
+                borderRadius: 8, fontWeight: 600, fontSize: 15, cursor: "pointer",
+                fontFamily: "'Sora',sans-serif", textAlign: "left", marginBottom: 4,
+              }}>{l}</button>
+            ))}
+            <button onClick={() => { setAdminMode(true); navigate("Admin"); setMobileMenu(false); }} style={{
+              display: "block", width: "100%", background: "transparent",
+              color: C.gold, border: `1px solid ${C.gold}`, padding: "12px 16px",
+              borderRadius: 8, fontWeight: 600, fontSize: 15, cursor: "pointer",
+              fontFamily: "'Sora',sans-serif", textAlign: "left", marginTop: 4,
+            }}>🔐 Admin Panel</button>
+          </div>
+        )}
+      </nav>
+
+      {/* PAGES */}
+      {page === "Home" && <HomePage navigate={navigate} onBook={handleBooking} showToast={showToast} />}
+      {page === "About" && <AboutPage navigate={navigate} />}
+      {page === "Services" && <ServicesPage navigate={navigate} />}
+      {page === "Gallery" && <GalleryPage />}
+      {page === "Contact" && <ContactPage onContact={handleContact} />}
+      {page === "Admin" && (
+        adminLoggedIn
+          ? <AdminDashboard bookings={bookings} contacts={contacts} onUpdate={updateStatus} onDelete={deleteBooking} onLogout={() => { setAdminLoggedIn(false); navigate("Home"); }} />
+          : <AdminLogin creds={adminCreds} setCreds={setAdminCreds} onLogin={handleAdminLogin} error={adminError} />
+      )}
+
+      {/* FOOTER */}
+      {page !== "Admin" && <Footer navigate={navigate} />}
+
+      {/* Floating WhatsApp */}
+      <a href={`https://wa.me/${PHONE1}?text=${WA_MSG}`} target="_blank" rel="noreferrer"
+        style={{
+          position: "fixed", bottom: 24, right: 24, zIndex: 999,
+          width: 58, height: 58, background: "#25D366", borderRadius: "50%",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: 28, boxShadow: "0 4px 20px rgba(37,211,102,.5)",
+          textDecoration: "none", animation: "pulse 2.5s infinite",
+        }}>💬</a>
+
+      {toast && <Toast msg={toast.msg} type={toast.type} onClose={() => setToast(null)} />}
+    </div>
+  );
+}
+
+// ── HOME PAGE ─────────────────────────────────────────────────────────────────
+function HomePage({ navigate, onBook, showToast }) {
+  const [showBookForm, setShowBookForm] = useState(false);
+  return (
+    <div>
+      {/* Hero */}
+      <section style={{
+        background: `linear-gradient(135deg, ${C.navy} 0%, ${C.navyMid} 60%, ${C.navyLight} 100%)`,
+        minHeight: "100vh", display: "flex", alignItems: "center",
+        position: "relative", overflow: "hidden", paddingTop: 68,
+      }}>
+        {/* BG decoration */}
+        <div style={{ position: "absolute", top: -100, right: -100, width: 500, height: 500, background: `radial-gradient(circle, rgba(245,197,24,.08) 0%, transparent 70%)`, borderRadius: "50%" }} />
+        <div style={{ position: "absolute", bottom: -50, left: -50, width: 300, height: 300, background: `radial-gradient(circle, rgba(245,197,24,.06) 0%, transparent 70%)`, borderRadius: "50%" }} />
+        {/* Road stripes */}
+        <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: 6, background: `repeating-linear-gradient(90deg, ${C.gold} 0, ${C.gold} 60px, transparent 60px, transparent 120px)`, opacity: .3 }} />
+
+        <div style={{ maxWidth: 1200, margin: "0 auto", padding: "80px 5%", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 60, alignItems: "center", width: "100%" }} className="hero-grid">
+          <div>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "rgba(245,197,24,.12)", border: `1px solid rgba(245,197,24,.3)`, borderRadius: 50, padding: "6px 16px", marginBottom: 24 }}>
+              <span style={{ color: C.gold, fontSize: 13, fontWeight: 700, letterSpacing: .5 }}>⭐ Budhana's Most Trusted Cab Service</span>
+            </div>
+            <h1 style={{ color: C.white, fontSize: "clamp(32px,5vw,58px)", fontWeight: 800, lineHeight: 1.15, marginBottom: 20 }}>
+              Safe, Comfortable<br />
+              <span style={{ color: C.gold }}>& Reliable</span><br />
+              Cab Service
+            </h1>
+            <p style={{ color: "rgba(255,255,255,.7)", fontSize: 18, lineHeight: 1.7, marginBottom: 36 }}>
+              24×7 Local & Outstation Taxi Available.<br />
+              Clean cars · Experienced drivers · AC available
+            </p>
+            <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+              <button onClick={() => setShowBookForm(true)} style={btnPrimary}>🚕 Book Now</button>
+              <a href={`tel:${PHONE1}`} style={btnSecondary}>📞 Call Now</a>
+              <a href={`https://wa.me/${PHONE1}?text=${WA_MSG}`} target="_blank" rel="noreferrer" style={{ ...btnSecondary, background: "rgba(37,211,102,.15)", border: "1.5px solid #25D366", color: "#25D366" }}>💬 WhatsApp</a>
+            </div>
+            {/* Quick stats */}
+            <div style={{ display: "flex", gap: 32, marginTop: 48, flexWrap: "wrap" }}>
+              {[["500+","Happy Customers"],["5+","Years Experience"],["24/7","Available"],["100%","Safe Journey"]].map(([n,l]) => (
+                <div key={l}>
+                  <div style={{ color: C.gold, fontSize: 26, fontWeight: 800 }}>{n}</div>
+                  <div style={{ color: "rgba(255,255,255,.6)", fontSize: 13 }}>{l}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Cab illustration */}
+          <div style={{ display: "flex", justifyContent: "center", alignItems: "center" }} className="hero-img">
+            <div style={{
+              width: "100%", maxWidth: 460, aspectRatio: "16/10",
+              background: "linear-gradient(135deg,#1a3260,#0e2040)",
+              borderRadius: 24, border: `2px solid rgba(245,197,24,.2)`,
+              display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+              position: "relative", overflow: "hidden",
+              boxShadow: "0 32px 80px rgba(0,0,0,.5)",
+            }}>
+              <div style={{ fontSize: 100 }}>🚕</div>
+              <div style={{ color: C.gold, fontWeight: 700, fontSize: 18, marginTop: 8 }}>Rajat Kumar Cab Service</div>
+              <div style={{ color: "rgba(255,255,255,.5)", fontSize: 13 }}>Budhana Peeth Bazar</div>
+              {/* Glow */}
+              <div style={{ position: "absolute", bottom: -40, width: 200, height: 80, background: "rgba(245,197,24,.15)", borderRadius: "50%", filter: "blur(20px)" }} />
+            </div>
+          </div>
+        </div>
+
+        {/* Scroll indicator */}
+        <div style={{ position: "absolute", bottom: 24, left: "50%", transform: "translateX(-50%)", color: "rgba(255,255,255,.4)", fontSize: 13, animation: "bounce 2s infinite" }}>↓ Scroll down</div>
+      </section>
+
+      {/* Services strip */}
+      <section style={{ background: C.navy, padding: "60px 5%" }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+          <SectionTitle light title="Our Services" sub="Everything you need for a comfortable journey" />
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 20, marginTop: 40 }}>
+            {SERVICES.map(s => (
+              <div key={s.title} style={{
+                background: "rgba(255,255,255,.04)", border: "1px solid rgba(245,197,24,.12)",
+                borderRadius: 16, padding: "28px 24px", transition: "all .25s",
+              }} className="service-card">
+                <div style={{ fontSize: 36, marginBottom: 14 }}>{s.icon}</div>
+                <div style={{ color: C.white, fontWeight: 700, fontSize: 16, marginBottom: 8 }}>{s.title}</div>
+                <div style={{ color: "rgba(255,255,255,.55)", fontSize: 14, lineHeight: 1.6 }}>{s.desc}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{ textAlign: "center", marginTop: 40 }}>
+            <button onClick={() => navigate("Services")} style={btnPrimary}>View All Services →</button>
+          </div>
+        </div>
+      </section>
+
+      {/* Why Choose Us */}
+      <section style={{ background: C.offWhite, padding: "80px 5%" }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+          <SectionTitle title="Why Choose Us?" sub="The reasons our customers keep coming back" />
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 24, marginTop: 44 }}>
+            {[
+              ["🏆", "Trusted & Experienced", "5+ years of serving happy customers across Budhana region."],
+              ["🛡️", "100% Safe Journey", "Verified drivers, insured vehicles, safe travel guaranteed."],
+              ["⏰", "Always On Time", "Punctuality is our promise — we value your time."],
+              ["💰", "Best Prices", "Affordable fares with no hidden charges. Best value guaranteed."],
+            ].map(([icon, title, desc]) => (
+              <div key={title} style={{ background: C.white, borderRadius: 20, padding: "32px 24px", boxShadow: "0 4px 24px rgba(10,22,40,.08)", textAlign: "center" }}>
+                <div style={{ fontSize: 44, marginBottom: 16 }}>{icon}</div>
+                <div style={{ color: C.navy, fontWeight: 700, fontSize: 17, marginBottom: 10 }}>{title}</div>
+                <div style={{ color: C.gray, fontSize: 14, lineHeight: 1.65 }}>{desc}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Testimonials */}
+      <section style={{ background: C.navy, padding: "80px 5%" }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+          <SectionTitle light title="What Customers Say" sub="Real reviews from our happy passengers" />
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: 24, marginTop: 44 }}>
+            {TESTIMONIALS.map(t => (
+              <div key={t.name} style={{
+                background: "rgba(255,255,255,.05)", border: "1px solid rgba(245,197,24,.12)",
+                borderRadius: 20, padding: "28px 24px",
+              }}>
+                <div style={{ color: C.gold, fontSize: 18, marginBottom: 14 }}>{Stars(t.rating)}</div>
+                <p style={{ color: "rgba(255,255,255,.8)", fontSize: 14, lineHeight: 1.75, marginBottom: 20, fontStyle: "italic" }}>"{t.text}"</p>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <div style={{ width: 44, height: 44, borderRadius: "50%", background: C.gold, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, color: C.navy, fontSize: 18 }}>{t.name[0]}</div>
+                  <div>
+                    <div style={{ color: C.white, fontWeight: 600, fontSize: 15 }}>{t.name}</div>
+                    <div style={{ color: "rgba(255,255,255,.4)", fontSize: 12 }}>{t.loc}</div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* CTA Banner */}
+      <section style={{ background: C.gold, padding: "64px 5%", textAlign: "center" }}>
+        <div style={{ maxWidth: 700, margin: "0 auto" }}>
+          <h2 style={{ color: C.navy, fontSize: "clamp(26px,4vw,42px)", fontWeight: 800, marginBottom: 16 }}>Ready for Your Next Journey?</h2>
+          <p style={{ color: C.navyMid, fontSize: 18, marginBottom: 32 }}>Book your cab now — safe, comfortable, and always on time.</p>
+          <div style={{ display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
+            <button onClick={() => setShowBookForm(true)} style={{ ...btnPrimary, background: C.navy, color: C.white }}>🚕 Book Your Ride Now</button>
+            <a href={`tel:${PHONE1}`} style={{ ...btnPrimary, background: "transparent", color: C.navy, border: `2px solid ${C.navy}` }}>📞 {PHONE1_DISPLAY}</a>
+          </div>
+        </div>
+      </section>
+
+      {/* Quick contacts */}
+      <section style={{ background: C.navy, padding: "40px 5%" }}>
+        <div style={{ maxWidth: 900, margin: "0 auto", display: "flex", gap: 20, justifyContent: "center", flexWrap: "wrap" }}>
+          <ContactBadge icon="📞" label="Call Us" val={PHONE1_DISPLAY} href={`tel:${PHONE1}`} />
+          <ContactBadge icon="📞" label="Call Us" val={PHONE2_DISPLAY} href={`tel:${PHONE2}`} />
+          <ContactBadge icon="💬" label="WhatsApp" val="Chat with us" href={`https://wa.me/${PHONE1}?text=${WA_MSG}`} target="_blank" />
+          <ContactBadge icon="📍" label="Location" val="Budhana Peeth Bazar" href="#" />
+        </div>
+      </section>
+
+      {/* Booking modal */}
+      {showBookForm && <BookingModal onClose={() => setShowBookForm(false)} onSubmit={data => { onBook(data); setShowBookForm(false); }} />}
+    </div>
+  );
+}
+
+function ContactBadge({ icon, label, val, href, target }) {
+  return (
+    <a href={href} target={target} rel="noreferrer" style={{
+      display: "flex", alignItems: "center", gap: 12,
+      background: "rgba(255,255,255,.06)", border: "1px solid rgba(255,255,255,.1)",
+      borderRadius: 14, padding: "14px 20px", textDecoration: "none", minWidth: 200,
+    }}>
+      <div style={{ width: 42, height: 42, background: C.gold, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>{icon}</div>
+      <div>
+        <div style={{ color: "rgba(255,255,255,.5)", fontSize: 11, fontWeight: 600, letterSpacing: .5 }}>{label.toUpperCase()}</div>
+        <div style={{ color: C.white, fontWeight: 600, fontSize: 14 }}>{val}</div>
+      </div>
+    </a>
+  );
+}
+
+// ── BOOKING MODAL ─────────────────────────────────────────────────────────────
+function BookingModal({ onClose, onSubmit }) {
+  const [form, setForm] = useState({ name: "", phone: "", pickup: "", drop: "", date: "", time: "", cab: "Sedan", passengers: 1, msg: "" });
+  const [errors, setErrors] = useState({});
+
+  const validate = () => {
+    const e = {};
+    if (!form.name.trim()) e.name = "Name is required";
+    if (!/^[6-9]\d{9}$/.test(form.phone)) e.phone = "Valid 10-digit mobile required";
+    if (!form.pickup.trim()) e.pickup = "Pickup location required";
+    if (!form.drop.trim()) e.drop = "Drop location required";
+    if (!form.date) e.date = "Travel date required";
+    if (!form.time) e.time = "Travel time required";
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const submit = () => {
+    if (!validate()) return;
+    onSubmit({ customerName: form.name, phone: form.phone, pickupLocation: form.pickup, dropLocation: form.drop, travelDate: form.date, travelTime: form.time, cabType: form.cab, passengers: form.passengers, message: form.msg });
+  };
+
+  const F = ({ label, field, type = "text", placeholder, children }) => (
+    <div style={{ marginBottom: 16 }}>
+      <label style={{ display: "block", color: C.navy, fontWeight: 600, fontSize: 13, marginBottom: 6 }}>{label}</label>
+      {children || <input type={type} value={form[field]} placeholder={placeholder}
+        onChange={e => setForm(p => ({ ...p, [field]: e.target.value }))}
+        style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: `1.5px solid ${errors[field] ? C.danger : C.grayLight}`, fontFamily: "'Sora',sans-serif", fontSize: 14, outline: "none", boxSizing: "border-box" }} />}
+      {errors[field] && <div style={{ color: C.danger, fontSize: 12, marginTop: 4 }}>{errors[field]}</div>}
+    </div>
+  );
+
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(10,22,40,.85)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <div style={{ background: C.white, borderRadius: 24, padding: "32px 28px", maxWidth: 560, width: "100%", maxHeight: "90vh", overflowY: "auto" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
+          <div>
+            <h2 style={{ color: C.navy, fontWeight: 800, fontSize: 22, margin: 0 }}>🚕 Book Your Ride</h2>
+            <p style={{ color: C.gray, fontSize: 13, margin: "4px 0 0" }}>Fill details — we'll call you shortly</p>
+          </div>
+          <button onClick={onClose} style={{ background: C.grayLight, border: "none", width: 36, height: 36, borderRadius: "50%", cursor: "pointer", fontSize: 18, display: "flex", alignItems: "center", justifyContent: "center" }}>✕</button>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 16px" }} className="form-grid">
+          <F label="Full Name *" field="name" placeholder="Your full name" />
+          <F label="Mobile Number *" field="phone" placeholder="10-digit mobile" type="tel" />
+          <F label="Pickup Location *" field="pickup" placeholder="e.g. Budhana Bus Stand" />
+          <F label="Drop Location *" field="drop" placeholder="e.g. Delhi Airport T3" />
+          <F label="Travel Date *" field="date" type="date" />
+          <F label="Travel Time *" field="time" type="time" />
+          <F label="Cab Type" field="cab">
+            <select value={form.cab} onChange={e => setForm(p => ({ ...p, cab: e.target.value }))} style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: `1.5px solid ${C.grayLight}`, fontFamily: "'Sora',sans-serif", fontSize: 14 }}>
+              {["Sedan","7 Seater","Hatchback","SUV"].map(c => <option key={c}>{c}</option>)}
+            </select>
+          </F>
+          <F label="Passengers" field="passengers">
+            <input type="number" min={1} max={7} value={form.passengers} onChange={e => setForm(p => ({ ...p, passengers: e.target.value }))} style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: `1.5px solid ${C.grayLight}`, fontFamily: "'Sora',sans-serif", fontSize: 14 }} />
+          </F>
+        </div>
+
+        <div style={{ marginBottom: 20 }}>
+          <label style={{ display: "block", color: C.navy, fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Special Message</label>
+          <textarea value={form.msg} onChange={e => setForm(p => ({ ...p, msg: e.target.value }))} rows={3} placeholder="Any special requirements..." style={{ width: "100%", padding: "11px 14px", borderRadius: 10, border: `1.5px solid ${C.grayLight}`, fontFamily: "'Sora',sans-serif", fontSize: 14, resize: "vertical", boxSizing: "border-box" }} />
+        </div>
+
+        <div style={{ display: "flex", gap: 12 }}>
+          <button onClick={submit} style={{ ...btnPrimary, flex: 1, justifyContent: "center" }}>✅ Confirm Booking</button>
+          <a href={`https://wa.me/${PHONE1}?text=${WA_MSG}`} target="_blank" rel="noreferrer" style={{ ...btnPrimary, background: "#25D366", flex: 1, textAlign: "center", textDecoration: "none" }}>💬 WhatsApp</a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── ABOUT PAGE ────────────────────────────────────────────────────────────────
+function AboutPage({ navigate }) {
+  return (
+    <div style={{ paddingTop: 68 }}>
+      <PageHero title="About Us" sub="Know who we are and why thousands trust us" />
+      <section style={{ background: C.white, padding: "80px 5%" }}>
+        <div style={{ maxWidth: 1100, margin: "0 auto", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 60, alignItems: "center" }} className="about-grid">
+          <div>
+            <div style={{ display: "inline-block", background: C.gold, color: C.navy, fontWeight: 700, fontSize: 13, padding: "6px 16px", borderRadius: 50, marginBottom: 20 }}>🏆 Our Story</div>
+            <h2 style={{ color: C.navy, fontSize: "clamp(26px,3.5vw,40px)", fontWeight: 800, marginBottom: 20, lineHeight: 1.2 }}>Rajat Kumar — Your Trusted Travel Partner</h2>
+            <p style={{ color: C.gray, lineHeight: 1.8, fontSize: 16, marginBottom: 18 }}>
+              Rajat Kumar Cab Service has been providing safe and reliable transportation services in and around Budhana Peeth Bazar for over 5 years. Our founder Rajat Kumar started with a single cab and a mission to make every passenger's journey comfortable and stress-free.
+            </p>
+            <p style={{ color: C.gray, lineHeight: 1.8, fontSize: 16, marginBottom: 32 }}>
+              Today, we offer a wide range of services including local rides, outstation trips, airport transfers, wedding bookings, and monthly packages — all with our signature promise: <strong style={{ color: C.navy }}>Safe Journey, Happy Journey.</strong>
+            </p>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+              {[["500+","Happy Passengers"],["5+","Years of Service"],["24/7","Availability"],["100%","Clean Cars"]].map(([n,l]) => (
+                <div key={l} style={{ background: C.offWhite, borderRadius: 16, padding: "20px 24px" }}>
+                  <div style={{ color: C.gold, fontSize: 28, fontWeight: 800 }}>{n}</div>
+                  <div style={{ color: C.gray, fontSize: 13, marginTop: 4 }}>{l}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div style={{ background: `linear-gradient(135deg,${C.navy},${C.navyLight})`, borderRadius: 28, padding: 40, color: C.white }}>
+            <div style={{ fontSize: 80, textAlign: "center", marginBottom: 20 }}>👨‍✈️</div>
+            <h3 style={{ textAlign: "center", fontSize: 22, fontWeight: 700, color: C.gold, marginBottom: 8 }}>Rajat Kumar</h3>
+            <p style={{ textAlign: "center", color: "rgba(255,255,255,.6)", marginBottom: 28 }}>Owner & Lead Driver</p>
+            {[["📞","Phone 1",PHONE1_DISPLAY],["📞","Phone 2",PHONE2_DISPLAY],["📍","Location","Budhana Peeth Bazar"],["⏰","Availability","24 × 7 Always Open"]].map(([icon,label,val]) => (
+              <div key={label} style={{ display: "flex", gap: 14, marginBottom: 16, alignItems: "center" }}>
+                <div style={{ width: 38, height: 38, background: "rgba(245,197,24,.15)", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{icon}</div>
+                <div>
+                  <div style={{ color: "rgba(255,255,255,.5)", fontSize: 11, fontWeight: 600 }}>{label}</div>
+                  <div style={{ color: C.white, fontWeight: 600, fontSize: 14 }}>{val}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// ── SERVICES PAGE ─────────────────────────────────────────────────────────────
+function ServicesPage({ navigate }) {
+  return (
+    <div style={{ paddingTop: 68 }}>
+      <PageHero title="Our Services" sub="Comprehensive cab services for every need" />
+      <section style={{ background: C.white, padding: "80px 5%" }}>
+        <div style={{ maxWidth: 1100, margin: "0 auto" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 28 }}>
+            {SERVICES.map(s => (
+              <div key={s.title} style={{ background: C.offWhite, border: `1.5px solid ${C.grayLight}`, borderRadius: 20, padding: "36px 28px", transition: "all .25s" }} className="service-card-light">
+                <div style={{ width: 64, height: 64, background: C.navy, borderRadius: 16, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30, marginBottom: 20 }}>{s.icon}</div>
+                <h3 style={{ color: C.navy, fontWeight: 700, fontSize: 18, marginBottom: 12 }}>{s.title}</h3>
+                <p style={{ color: C.gray, lineHeight: 1.7, fontSize: 15 }}>{s.desc}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+      {/* Pricing teaser */}
+      <section style={{ background: C.navy, padding: "80px 5%" }}>
+        <div style={{ maxWidth: 900, margin: "0 auto", textAlign: "center" }}>
+          <SectionTitle light title="Simple & Transparent Pricing" sub="No hidden charges — what you see is what you pay" />
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 20, marginTop: 44 }}>
+            {[["🏙️","Local Trip","₹12/km onwards"],["🛣️","Outstation","₹14/km onwards"],["✈️","Airport Drop","₹800 onwards"],["📅","Monthly Pkg","Custom Quote"]].map(([icon,type,price]) => (
+              <div key={type} style={{ background: "rgba(255,255,255,.06)", border: "1px solid rgba(245,197,24,.2)", borderRadius: 16, padding: 28, textAlign: "center" }}>
+                <div style={{ fontSize: 36, marginBottom: 12 }}>{icon}</div>
+                <div style={{ color: C.white, fontWeight: 700, fontSize: 16, marginBottom: 6 }}>{type}</div>
+                <div style={{ color: C.gold, fontWeight: 800, fontSize: 18 }}>{price}</div>
+              </div>
+            ))}
+          </div>
+          <p style={{ color: "rgba(255,255,255,.4)", marginTop: 24, fontSize: 13 }}>* Prices may vary based on distance, time and cab type. Call for exact quote.</p>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// ── GALLERY PAGE ──────────────────────────────────────────────────────────────
+function GalleryPage() {
+  return (
+    <div style={{ paddingTop: 68 }}>
+      <PageHero title="Gallery" sub="Take a look at our fleet and happy customers" />
+      <section style={{ background: C.white, padding: "80px 5%" }}>
+        <div style={{ maxWidth: 1100, margin: "0 auto" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 24 }}>
+            {GALLERY_IMGS.map((g, i) => (
+              <div key={i} style={{
+                aspectRatio: "4/3", borderRadius: 20, background: g.bg,
+                display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+                cursor: "pointer", overflow: "hidden", position: "relative",
+                boxShadow: "0 8px 32px rgba(10,22,40,.12)", transition: "transform .25s",
+              }} className="gallery-card">
+                <div style={{ fontSize: 72, marginBottom: 16 }}>🚕</div>
+                <div style={{ color: C.gold, fontWeight: 700, fontSize: 16 }}>{g.label}</div>
+                <div style={{ position: "absolute", inset: 0, background: "rgba(10,22,40,0)", transition: "background .25s" }} className="gallery-overlay" />
+              </div>
+            ))}
+          </div>
+          <div style={{ textAlign: "center", marginTop: 48 }}>
+            <p style={{ color: C.gray }}>Want to see more? Call us or check our WhatsApp.</p>
+            <div style={{ display: "flex", gap: 14, justifyContent: "center", marginTop: 16, flexWrap: "wrap" }}>
+              <a href={`tel:${PHONE1}`} style={btnPrimary}>📞 {PHONE1_DISPLAY}</a>
+              <a href={`https://wa.me/${PHONE1}?text=${WA_MSG}`} target="_blank" rel="noreferrer" style={{ ...btnPrimary, background: "#25D366" }}>💬 WhatsApp Us</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// ── CONTACT PAGE ──────────────────────────────────────────────────────────────
+function ContactPage({ onContact }) {
+  const [form, setForm] = useState({ name: "", phone: "", email: "", msg: "" });
+  const [sent, setSent] = useState(false);
+
+  const submit = () => {
+    if (!form.name || !form.msg) return;
+    onContact(form);
+    setSent(true);
+    setForm({ name: "", phone: "", email: "", msg: "" });
+  };
+
+  return (
+    <div style={{ paddingTop: 68 }}>
+      <PageHero title="Contact Us" sub="We're always here to help — reach out anytime" />
+      <section style={{ background: C.white, padding: "80px 5%" }}>
+        <div style={{ maxWidth: 1100, margin: "0 auto", display: "grid", gridTemplateColumns: "1fr 1fr", gap: 60 }} className="contact-grid">
+          {/* Info */}
+          <div>
+            <h2 style={{ color: C.navy, fontWeight: 800, fontSize: 28, marginBottom: 28 }}>Get in Touch</h2>
+            {[["📞","Call Us",PHONE1_DISPLAY,`tel:${PHONE1}`],["📞","Alternate",PHONE2_DISPLAY,`tel:${PHONE2}`],["💬","WhatsApp","Chat with us",`https://wa.me/${PHONE1}?text=${WA_MSG}`],["📍","Address","Budhana Peeth Bazar, Muzaffarnagar, UP","#"],["⏰","Hours","Open 24 × 7 — All Days","#"]].map(([icon,label,val,href]) => (
+              <a key={label+val} href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: 16, marginBottom: 20, textDecoration: "none" }}>
+                <div style={{ width: 50, height: 50, background: C.navy, borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, flexShrink: 0 }}>{icon}</div>
+                <div>
+                  <div style={{ color: C.gray, fontSize: 12, fontWeight: 600, letterSpacing: .5 }}>{label.toUpperCase()}</div>
+                  <div style={{ color: C.navy, fontWeight: 600, fontSize: 16 }}>{val}</div>
+                </div>
+              </a>
+            ))}
+            {/* Map placeholder */}
+            <div style={{ background: `linear-gradient(135deg,${C.navy},${C.navyLight})`, borderRadius: 20, height: 200, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", marginTop: 20 }}>
+              <div style={{ fontSize: 48 }}>📍</div>
+              <div style={{ color: C.gold, fontWeight: 700, marginTop: 8 }}>Budhana Peeth Bazar</div>
+              <div style={{ color: "rgba(255,255,255,.5)", fontSize: 13 }}>Muzaffarnagar, Uttar Pradesh</div>
+              <a href="https://maps.google.com/?q=Budhana+Peeth+Bazar" target="_blank" rel="noreferrer" style={{ marginTop: 12, background: C.gold, color: C.navy, padding: "8px 20px", borderRadius: 8, fontSize: 13, fontWeight: 700, textDecoration: "none" }}>Open in Maps →</a>
+            </div>
+          </div>
+
+          {/* Form */}
+          <div style={{ background: C.offWhite, borderRadius: 24, padding: 36 }}>
+            <h3 style={{ color: C.navy, fontWeight: 700, fontSize: 22, marginBottom: 24 }}>Send Us a Message</h3>
+            {sent && <div style={{ background: "#d4edda", color: "#155724", padding: "14px 18px", borderRadius: 10, marginBottom: 20, fontWeight: 600 }}>✅ Message sent! We'll reply soon.</div>}
+            {[["Full Name","name","text","Your name"],["Phone Number","phone","tel","Your mobile"],["Email (Optional)","email","email","your@email.com"]].map(([label,field,type,ph]) => (
+              <div key={field} style={{ marginBottom: 16 }}>
+                <label style={{ display: "block", color: C.navy, fontWeight: 600, fontSize: 13, marginBottom: 6 }}>{label}</label>
+                <input type={type} value={form[field]} placeholder={ph} onChange={e => setForm(p => ({ ...p, [field]: e.target.value }))}
+                  style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: `1.5px solid ${C.grayLight}`, fontFamily: "'Sora',sans-serif", fontSize: 14, boxSizing: "border-box", background: C.white }} />
+              </div>
+            ))}
+            <div style={{ marginBottom: 20 }}>
+              <label style={{ display: "block", color: C.navy, fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Message</label>
+              <textarea value={form.msg} onChange={e => setForm(p => ({ ...p, msg: e.target.value }))} rows={4} placeholder="How can we help you?" style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: `1.5px solid ${C.grayLight}`, fontFamily: "'Sora',sans-serif", fontSize: 14, resize: "vertical", boxSizing: "border-box", background: C.white }} />
+            </div>
+            <button onClick={submit} style={{ ...btnPrimary, width: "100%", justifyContent: "center" }}>📤 Send Message</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// ── ADMIN LOGIN ───────────────────────────────────────────────────────────────
+function AdminLogin({ creds, setCreds, onLogin, error }) {
+  return (
+    <div style={{ paddingTop: 68, minHeight: "100vh", background: C.navy, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ background: C.white, borderRadius: 24, padding: "48px 40px", maxWidth: 400, width: "90%", boxShadow: "0 32px 80px rgba(0,0,0,.4)" }}>
+        <div style={{ textAlign: "center", marginBottom: 32 }}>
+          <div style={{ fontSize: 60 }}>🔐</div>
+          <h2 style={{ color: C.navy, fontWeight: 800, fontSize: 24, marginTop: 12 }}>Admin Login</h2>
+          <p style={{ color: C.gray, fontSize: 14 }}>Rajat Kumar Cab Service</p>
+        </div>
+        {error && <div style={{ background: "#fde8e8", color: C.danger, padding: "12px 16px", borderRadius: 10, marginBottom: 20, fontSize: 14 }}>{error}</div>}
+        {[["Username","user","text","rajat"],["Password","pass","password","••••••••"]].map(([label,field,type,ph]) => (
+          <div key={field} style={{ marginBottom: 16 }}>
+            <label style={{ display: "block", color: C.navy, fontWeight: 600, fontSize: 13, marginBottom: 6 }}>{label}</label>
+            <input type={type} value={creds[field]} placeholder={ph} onChange={e => setCreds(p => ({ ...p, [field]: e.target.value }))}
+              onKeyDown={e => e.key === "Enter" && onLogin()}
+              style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: `1.5px solid ${C.grayLight}`, fontFamily: "'Sora',sans-serif", fontSize: 14, boxSizing: "border-box" }} />
+          </div>
+        ))}
+        <button onClick={onLogin} style={{ ...btnPrimary, width: "100%", justifyContent: "center", marginTop: 8 }}>Login →</button>
+        <p style={{ textAlign: "center", color: C.gray, fontSize: 12, marginTop: 16 }}>Demo: rajat / admin123</p>
+      </div>
+    </div>
+  );
+}
+
+// ── ADMIN DASHBOARD ───────────────────────────────────────────────────────────
+function AdminDashboard({ bookings, contacts, onUpdate, onDelete, onLogout }) {
+  const [tab, setTab] = useState("bookings");
+  const pending = bookings.filter(b => b.status === "pending").length;
+  const confirmed = bookings.filter(b => b.status === "confirmed").length;
+
+  const statBg = (n) => n > 0 ? C.gold : C.grayLight;
+  const statCol = (n) => n > 0 ? C.navy : C.gray;
+
+  return (
+    <div style={{ paddingTop: 68, background: C.offWhite, minHeight: "100vh" }}>
+      <div style={{ background: C.navy, padding: "28px 5%" }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
+          <div>
+            <h1 style={{ color: C.white, fontWeight: 800, fontSize: 22, margin: 0 }}>🚕 Admin Dashboard</h1>
+            <p style={{ color: "rgba(255,255,255,.5)", fontSize: 13, margin: "4px 0 0" }}>Rajat Kumar Cab Service</p>
+          </div>
+          <button onClick={onLogout} style={{ background: "rgba(229,62,62,.15)", color: "#fc8181", border: "1px solid rgba(229,62,62,.3)", padding: "8px 20px", borderRadius: 10, cursor: "pointer", fontFamily: "'Sora',sans-serif", fontWeight: 600 }}>Logout</button>
+        </div>
+      </div>
+
+      <div style={{ maxWidth: 1200, margin: "0 auto", padding: "32px 5%" }}>
+        {/* Stats */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 20, marginBottom: 32 }}>
+          {[["Total Bookings",bookings.length,"📋"],["Pending",pending,"⏳"],["Confirmed",confirmed,"✅"],["Messages",contacts.length,"💬"]].map(([label,val,icon]) => (
+            <div key={label} style={{ background: C.white, borderRadius: 16, padding: "24px 20px", boxShadow: "0 2px 16px rgba(10,22,40,.06)" }}>
+              <div style={{ fontSize: 32, marginBottom: 8 }}>{icon}</div>
+              <div style={{ color: C.gray, fontSize: 12, fontWeight: 600, marginBottom: 4 }}>{label.toUpperCase()}</div>
+              <div style={{ color: C.navy, fontSize: 32, fontWeight: 800 }}>{val}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Tabs */}
+        <div style={{ display: "flex", gap: 8, marginBottom: 24 }}>
+          {["bookings","contacts"].map(t => (
+            <button key={t} onClick={() => setTab(t)} style={{
+              background: tab === t ? C.navy : C.white,
+              color: tab === t ? C.white : C.gray,
+              border: `1.5px solid ${tab === t ? C.navy : C.grayLight}`,
+              padding: "9px 24px", borderRadius: 10, cursor: "pointer",
+              fontFamily: "'Sora',sans-serif", fontWeight: 600, fontSize: 14, textTransform: "capitalize",
+            }}>{t === "bookings" ? `📋 Bookings (${bookings.length})` : `💬 Messages (${contacts.length})`}</button>
+          ))}
+        </div>
+
+        {tab === "bookings" && (
+          <div style={{ background: C.white, borderRadius: 20, overflow: "hidden", boxShadow: "0 2px 16px rgba(10,22,40,.06)" }}>
+            {bookings.length === 0 ? (
+              <div style={{ padding: 60, textAlign: "center", color: C.gray }}>No bookings yet.</div>
+            ) : (
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+                  <thead>
+                    <tr style={{ background: C.offWhite }}>
+                      {["#","Customer","Phone","Route","Date & Time","Cab","Status","Actions"].map(h => (
+                        <th key={h} style={{ padding: "14px 16px", textAlign: "left", color: C.gray, fontWeight: 600, fontSize: 12, letterSpacing: .5, whiteSpace: "nowrap" }}>{h.toUpperCase()}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bookings.map((b, i) => (
+                      <tr key={b.id} style={{ borderTop: `1px solid ${C.grayLight}` }}>
+                        <td style={{ padding: "14px 16px", color: C.gray }}>{i + 1}</td>
+                        <td style={{ padding: "14px 16px", fontWeight: 600, color: C.navy, whiteSpace: "nowrap" }}>{b.customerName}</td>
+                        <td style={{ padding: "14px 16px", color: C.gray }}>{b.phone}</td>
+                        <td style={{ padding: "14px 16px", color: C.navy, maxWidth: 180 }}>
+                          <div style={{ fontSize: 12 }}>From: {b.pickupLocation}</div>
+                          <div style={{ fontSize: 12 }}>To: {b.dropLocation}</div>
+                        </td>
+                        <td style={{ padding: "14px 16px", color: C.gray, whiteSpace: "nowrap" }}>
+                          <div>{b.travelDate}</div>
+                          <div>{b.travelTime}</div>
+                        </td>
+                        <td style={{ padding: "14px 16px", whiteSpace: "nowrap" }}>
+                          <div style={{ color: C.navy, fontWeight: 600 }}>{b.cabType}</div>
+                          <div style={{ color: C.gray, fontSize: 12 }}>{b.passengers} pax</div>
+                        </td>
+                        <td style={{ padding: "14px 16px" }}>
+                          <span style={{
+                            background: b.status === "confirmed" ? "#d4edda" : b.status === "rejected" ? "#fde8e8" : "#fff3cd",
+                            color: b.status === "confirmed" ? "#155724" : b.status === "rejected" ? C.danger : "#856404",
+                            padding: "4px 12px", borderRadius: 20, fontWeight: 700, fontSize: 12,
+                          }}>{b.status}</span>
+                        </td>
+                        <td style={{ padding: "14px 16px" }}>
+                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                            {b.status !== "confirmed" && <button onClick={() => onUpdate(b.id, "confirmed")} style={{ background: "#d4edda", color: "#155724", border: "none", padding: "5px 10px", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>✅</button>}
+                            {b.status !== "rejected" && <button onClick={() => onUpdate(b.id, "rejected")} style={{ background: "#fde8e8", color: C.danger, border: "none", padding: "5px 10px", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>❌</button>}
+                            <button onClick={() => onDelete(b.id)} style={{ background: C.grayLight, color: C.gray, border: "none", padding: "5px 10px", borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>🗑️</button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {tab === "contacts" && (
+          <div>
+            {contacts.length === 0 ? (
+              <div style={{ background: C.white, borderRadius: 20, padding: 60, textAlign: "center", color: C.gray }}>No messages yet.</div>
+            ) : contacts.map(c => (
+              <div key={c.id} style={{ background: C.white, borderRadius: 16, padding: 24, marginBottom: 16, boxShadow: "0 2px 12px rgba(10,22,40,.06)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+                  <span style={{ fontWeight: 700, color: C.navy }}>{c.name}</span>
+                  <span style={{ color: C.gray, fontSize: 13 }}>{c.phone}</span>
+                </div>
+                <p style={{ color: C.gray, margin: 0 }}>{c.msg}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── FOOTER ─────────────────────────────────────────────────────────────────────
+function Footer({ navigate }) {
+  return (
+    <footer style={{ background: "#060E1C", padding: "64px 5% 32px" }}>
+      <div style={{ maxWidth: 1200, margin: "0 auto" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 48, marginBottom: 48 }}>
+          {/* Brand */}
+          <div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
+              <div style={{ width: 44, height: 44, background: C.gold, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24 }}>🚕</div>
+              <div>
+                <div style={{ color: C.white, fontWeight: 800, fontSize: 17, lineHeight: 1.1 }}>Rajat Kumar</div>
+                <div style={{ color: C.gold, fontSize: 11, fontWeight: 600, letterSpacing: 1 }}>CAB SERVICE</div>
+              </div>
+            </div>
+            <p style={{ color: "rgba(255,255,255,.45)", lineHeight: 1.8, fontSize: 14, marginBottom: 24 }}>Safe, comfortable, and reliable cab service in Budhana. 24×7 available for local and outstation trips.</p>
+            <div style={{ display: "flex", gap: 10 }}>
+              {[["📘","FB"],["📸","IG"],["▶️","YT"]].map(([icon,label]) => (
+                <div key={label} style={{ width: 38, height: 38, background: "rgba(255,255,255,.08)", borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", fontSize: 18 }}>{icon}</div>
+              ))}
+            </div>
+          </div>
+          {/* Quick links */}
+          <div>
+            <h4 style={{ color: C.white, fontWeight: 700, marginBottom: 20, fontSize: 16 }}>Quick Links</h4>
+            {["Home","About","Services","Gallery","Contact"].map(l => (
+              <button key={l} onClick={() => navigate(l)} style={{ display: "block", background: "none", border: "none", color: "rgba(255,255,255,.45)", fontSize: 14, marginBottom: 10, cursor: "pointer", fontFamily: "'Sora',sans-serif", textAlign: "left", padding: 0 }}>→ {l}</button>
+            ))}
+          </div>
+          {/* Services */}
+          <div>
+            <h4 style={{ color: C.white, fontWeight: 700, marginBottom: 20, fontSize: 16 }}>Services</h4>
+            {["Local & Outstation","Airport Transfer","Family Travel","Wedding Booking","Monthly Booking","24×7 Service"].map(s => (
+              <div key={s} style={{ color: "rgba(255,255,255,.45)", fontSize: 14, marginBottom: 10 }}>→ {s}</div>
+            ))}
+          </div>
+          {/* Contact */}
+          <div>
+            <h4 style={{ color: C.white, fontWeight: 700, marginBottom: 20, fontSize: 16 }}>Contact Info</h4>
+            {[["📞",PHONE1_DISPLAY,`tel:${PHONE1}`],["📞",PHONE2_DISPLAY,`tel:${PHONE2}`],["💬","WhatsApp Booking",`https://wa.me/${PHONE1}?text=${WA_MSG}`],["📍","Budhana Peeth Bazar","#"],["⏰","Open 24 × 7","#"]].map(([icon,val,href]) => (
+              <a key={val} href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12, textDecoration: "none" }}>
+                <span style={{ fontSize: 18 }}>{icon}</span>
+                <span style={{ color: "rgba(255,255,255,.55)", fontSize: 14 }}>{val}</span>
+              </a>
+            ))}
+          </div>
+        </div>
+        {/* Bottom */}
+        <div style={{ borderTop: "1px solid rgba(255,255,255,.08)", paddingTop: 28, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+          <p style={{ color: "rgba(255,255,255,.3)", fontSize: 13, margin: 0 }}>© 2025 Rajat Kumar Cab Service. All rights reserved.</p>
+          <p style={{ color: "rgba(255,255,255,.3)", fontSize: 13, margin: 0 }}>Safe Journey, Happy Journey 🚕</p>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+// ── SHARED COMPONENTS ─────────────────────────────────────────────────────────
+function SectionTitle({ title, sub, light }) {
+  return (
+    <div style={{ textAlign: "center", maxWidth: 600, margin: "0 auto" }}>
+      <h2 style={{ color: light ? C.white : C.navy, fontSize: "clamp(26px,3.5vw,38px)", fontWeight: 800, marginBottom: 12 }}>{title}</h2>
+      {sub && <p style={{ color: light ? "rgba(255,255,255,.55)" : C.gray, fontSize: 16 }}>{sub}</p>}
+      <div style={{ width: 60, height: 4, background: C.gold, borderRadius: 2, margin: "20px auto 0" }} />
+    </div>
+  );
+}
+
+function PageHero({ title, sub }) {
+  return (
+    <section style={{ background: `linear-gradient(135deg,${C.navy},${C.navyLight})`, padding: "100px 5% 70px", textAlign: "center" }}>
+      <h1 style={{ color: C.white, fontSize: "clamp(32px,5vw,52px)", fontWeight: 800, marginBottom: 12 }}>{title}</h1>
+      <p style={{ color: "rgba(255,255,255,.6)", fontSize: 18 }}>{sub}</p>
+      <div style={{ width: 60, height: 4, background: C.gold, borderRadius: 2, margin: "20px auto 0" }} />
+    </section>
+  );
+}
+
+// ── STYLES ────────────────────────────────────────────────────────────────────
+const btnPrimary = {
+  display: "inline-flex", alignItems: "center", gap: 8,
+  background: C.gold, color: C.navy, border: "none",
+  padding: "13px 26px", borderRadius: 12, fontWeight: 700, fontSize: 15,
+  cursor: "pointer", fontFamily: "'Sora',sans-serif",
+  textDecoration: "none", transition: "all .2s",
+  boxShadow: `0 4px 20px rgba(245,197,24,.35)`,
+};
+
+const btnSecondary = {
+  display: "inline-flex", alignItems: "center", gap: 8,
+  background: "transparent", color: C.white,
+  border: `1.5px solid rgba(255,255,255,.3)`,
+  padding: "12px 24px", borderRadius: 12, fontWeight: 700, fontSize: 15,
+  cursor: "pointer", fontFamily: "'Sora',sans-serif",
+  textDecoration: "none", transition: "all .2s",
+};
+
+const globalStyles = `
+  @import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { overflow-x: hidden; }
+  
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 4px 20px rgba(37,211,102,.5); transform: scale(1); }
+    50% { box-shadow: 0 4px 40px rgba(37,211,102,.8); transform: scale(1.06); }
+  }
+  @keyframes bounce {
+    0%,100% { transform: translateX(-50%) translateY(0); }
+    50% { transform: translateX(-50%) translateY(8px); }
+  }
+  @keyframes slideUp {
+    from { transform: translateY(20px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+
+  .service-card:hover { background: rgba(245,197,24,.08) !important; transform: translateY(-4px); border-color: rgba(245,197,24,.3) !important; }
+  .service-card-light:hover { background: #fff !important; transform: translateY(-4px); box-shadow: 0 12px 40px rgba(10,22,40,.12); border-color: ${C.gold} !important; }
+  .gallery-card:hover { transform: scale(1.03); }
+
+  @media (max-width: 768px) {
+    .desktop-nav { display: none !important; }
+    .hamburger { display: block !important; }
+    .hero-grid { grid-template-columns: 1fr !important; gap: 40px !important; }
+    .hero-img { display: none; }
+    .about-grid { grid-template-columns: 1fr !important; }
+    .contact-grid { grid-template-columns: 1fr !important; }
+    .form-grid { grid-template-columns: 1fr !important; }
+  }
+  @media (min-width: 769px) {
+    .hamburger { display: none !important; }
+  }
+  
+  button:hover { opacity: .88; }
+  a:hover { opacity: .88; }
+`;
